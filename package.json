@@ -1,0 +1,14 @@
+{
+  "name": "madrassati-test-lab",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Isolated Firestore rules tests for Madrassati-DZ",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.10.0",
+    "firebase-tools": "^14.7.0"
+  }
+}
