@@ -42,3 +42,12 @@ Priority: improve OCR on photographed grade sheets, validate extracted student n
 
 ## Upstream catalogue
 https://github.com/Arindam200/awesome-ai-apps
+
+
+## Current Madrassati-DZ requirements and test backlog (2026-11-30)
+- The teacher, not the director, submits student absences.
+- Attendance defaults to present; the teacher records an absence only when needed.
+- Keep a distinct late-arrival status (تأخر), not just present/absent.
+- Reduce oversized buttons and make the attendance interaction clear and compact.
+- Verify that absence records appear correctly in both the teacher and director views, with correct permissions.
+- The independent test lab previously reported 4/5 tests passing; the remaining failure was traced to an incorrect test identifier. A corrected rerun was not yet confirmed. Re-run and verify before promoting any related rule or UI change.
