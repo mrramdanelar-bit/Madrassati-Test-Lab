@@ -31,9 +31,7 @@ before(async () => {
       ["teacher-2", "teacher2@example.test"],
       ["teacher-3", "teacher3@example.test"]
     ]) {
-      await setDoc(doc(db, `users/${uid}`), {
-        uid, email, role: "أستاذ", status: "active"
-      });
+      await setDoc(doc(db, `users/${uid}`), { uid, email, role: "أستاذ", status: "active" });
     }
     await setDoc(doc(db, "schools/school-1"), {
       ownerUid: "manager-1", name: "مدرسة الاختبار", inviteCode: "CODE1"
@@ -42,7 +40,9 @@ before(async () => {
       ownerUid: "manager-1", schoolId: "school-1"
     });
     await setDoc(doc(db, "schools/school-1/joinRequests/teacher-1"), {
-      teacherUid: "teacher-1", status: "مرفوض", inviteCode: "CODE1"
+      teacherUid: "teacher-1", teacherEmail: "teacher@example.test",
+      teacherName: "أستاذ الاختبار", status: "مرفوض", inviteCode: "CODE1",
+      reviewedAt: new Date()
     });
     await setDoc(doc(db, "schools/school-1/joinRequests/teacher-2"), {
       teacherUid: "teacher-2", status: "قيد الانتظار", inviteCode: "CODE1"
@@ -73,26 +73,39 @@ test("teacher can create a valid join request with the correct invite code", asy
   await assertSucceeds(setDoc(
     doc(db, "schools/school-1/joinRequests/teacher-3"),
     {
-      teacherUid: "teacher-3",
-      status: "قيد الانتظار",
-      inviteCode: "CODE1",
-      createdAt: serverTimestamp()
+      teacherUid: "teacher-3", teacherEmail: "teacher3@example.test",
+      teacherName: "أستاذ جديد", status: "قيد الانتظار",
+      inviteCode: "CODE1", createdAt: serverTimestamp()
     }
   ));
 });
 
-test("a teacher cannot re-submit a rejected request at the same document path", async () => {
+test("a rejected teacher can submit a fresh join request to the same school", async () => {
   const db = testEnv.authenticatedContext("teacher-1", {
     email: "teacher@example.test"
   }).firestore();
 
-  await assertFails(setDoc(
+  await assertSucceeds(setDoc(
     doc(db, "schools/school-1/joinRequests/teacher-1"),
     {
-      teacherUid: "teacher-1",
-      status: "قيد الانتظار",
-      inviteCode: "CODE1",
-      createdAt: serverTimestamp()
+      teacherUid: "teacher-1", teacherEmail: "teacher@example.test",
+      teacherName: "أستاذ الاختبار", status: "قيد الانتظار",
+      inviteCode: "CODE1", createdAt: serverTimestamp()
+    }
+  ));
+});
+
+test("a teacher cannot overwrite a request that is still pending", async () => {
+  const db = testEnv.authenticatedContext("teacher-2", {
+    email: "teacher2@example.test"
+  }).firestore();
+
+  await assertFails(setDoc(
+    doc(db, "schools/school-1/joinRequests/teacher-2"),
+    {
+      teacherUid: "teacher-2", teacherEmail: "teacher2@example.test",
+      teacherName: "محاولة تغيير", status: "قيد الانتظار",
+      inviteCode: "CODE1", createdAt: serverTimestamp()
     }
   ));
 });
