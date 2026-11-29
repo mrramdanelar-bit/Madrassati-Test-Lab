@@ -1,5 +1,4 @@
 const { before, after, test } = require("node:test");
-const assert = require("node:assert/strict");
 const {
   initializeTestEnvironment,
   assertSucceeds,
@@ -19,23 +18,23 @@ let testEnv;
 before(async () => {
   testEnv = await initializeTestEnvironment({
     projectId: "demo-madrassati-lab",
-    firestore: {
-      rules: fs.readFileSync("firestore.rules", "utf8")
-    }
+    firestore: { rules: fs.readFileSync("firestore.rules", "utf8") }
   });
 
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
-
     await setDoc(doc(db, "users/manager-1"), {
       uid: "manager-1", email: "manager@example.test", role: "مدير", status: "active"
     });
-    await setDoc(doc(db, "users/teacher-1"), {
-      uid: "teacher-1", email: "teacher@example.test", role: "أستاذ", status: "active"
-    });
-    await setDoc(doc(db, "users/teacher-2"), {
-      uid: "teacher-2", email: "teacher2@example.test", role: "أستاذ", status: "active"
-    });
+    for (const [uid, email] of [
+      ["teacher-1", "teacher@example.test"],
+      ["teacher-2", "teacher2@example.test"],
+      ["teacher-3", "teacher3@example.test"]
+    ]) {
+      await setDoc(doc(db, `users/${uid}`), {
+        uid, email, role: "أستاذ", status: "active"
+      });
+    }
     await setDoc(doc(db, "schools/school-1"), {
       ownerUid: "manager-1", name: "مدرسة الاختبار", inviteCode: "CODE1"
     });
@@ -67,14 +66,14 @@ after(async () => {
 });
 
 test("teacher can create a valid join request with the correct invite code", async () => {
-  const db = testEnv.authenticatedContext("teacher-2", {
-    email: "teacher2@example.test"
+  const db = testEnv.authenticatedContext("teacher-3", {
+    email: "teacher3@example.test"
   }).firestore();
 
   await assertSucceeds(setDoc(
-    doc(db, "schools/school-1/joinRequests/new-teacher-request"),
+    doc(db, "schools/school-1/joinRequests/teacher-3"),
     {
-      teacherUid: "teacher-2",
+      teacherUid: "teacher-3",
       status: "قيد الانتظار",
       inviteCode: "CODE1",
       createdAt: serverTimestamp()
@@ -87,8 +86,6 @@ test("a teacher cannot re-submit a rejected request at the same document path", 
     email: "teacher@example.test"
   }).firestore();
 
-  // Current rules permit create but not update/delete on joinRequests.
-  // Since the rejected request document already exists, setDoc is an update.
   await assertFails(setDoc(
     doc(db, "schools/school-1/joinRequests/teacher-1"),
     {
@@ -127,10 +124,6 @@ test("an assigned active teacher can read their class but not an unassigned clas
     email: "teacher2@example.test"
   }).firestore();
 
-  await assertSucceeds(getDoc(
-    doc(db, "schools/school-1/classes/class-assigned")
-  ));
-  await assertFails(getDoc(
-    doc(db, "schools/school-1/classes/class-private")
-  ));
+  await assertSucceeds(getDoc(doc(db, "schools/school-1/classes/class-assigned")));
+  await assertFails(getDoc(doc(db, "schools/school-1/classes/class-private")));
 });
