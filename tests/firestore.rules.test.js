@@ -140,3 +140,38 @@ test("an assigned active teacher can read their class but not an unassigned clas
   await assertSucceeds(getDoc(doc(db, "schools/school-1/classes/class-assigned")));
   await assertFails(getDoc(doc(db, "schools/school-1/classes/class-private")));
 });
+
+test("an assigned active teacher can create a pupil in their class", async () => {
+  const db = testEnv.authenticatedContext("teacher-2", {
+    email: "teacher2@example.test"
+  }).firestore();
+
+  await assertSucceeds(setDoc(
+    doc(db, "schools/school-1/classes/class-assigned/pupils/pupil-1"),
+    {
+      name: "تلميذ تجريبي",
+      createdBy: "teacher-2",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    }
+  ));
+});
+
+test("a teacher cannot read or create pupils in a class not assigned to them", async () => {
+  const db = testEnv.authenticatedContext("teacher-3", {
+    email: "teacher3@example.test"
+  }).firestore();
+
+  await assertFails(getDoc(
+    doc(db, "schools/school-1/classes/class-private/pupils/pupil-2")
+  ));
+  await assertFails(setDoc(
+    doc(db, "schools/school-1/classes/class-private/pupils/pupil-2"),
+    {
+      name: "محاولة غير مصرح بها",
+      createdBy: "teacher-3",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    }
+  ));
+});
