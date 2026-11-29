@@ -1,0 +1,125 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function userRole(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.role;
+    }
+    function ownsSchool(schoolId) {
+      return signedIn()
+        && get(/databases/$(database)/documents/schools/$(schoolId)).data.ownerUid == request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'role', 'status', 'createdAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role in ['مدير', 'أستاذ']
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt == request.time;
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow update: if signedIn() && request.auth.uid == userId && (
+        (
+          resource.data.role == 'مدير'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['schoolId', 'membershipStatus'])
+          && request.resource.data.schoolId == userId
+          && request.resource.data.membershipStatus == 'owner'
+          && getAfter(/databases/$(database)/documents/schools/$(userId)).data.ownerUid == userId
+        ) ||
+        (
+          resource.data.role == 'أستاذ'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['schoolId', 'membershipStatus', 'inviteCode', 'displayName'])
+          && request.resource.data.membershipStatus == 'pending'
+          && request.resource.data.inviteCode is string
+          && get(/databases/$(database)/documents/inviteCodes/$(request.resource.data.inviteCode)).data.schoolId == request.resource.data.schoolId
+        )
+      );
+      allow delete: if false;
+    }
+
+    match /schools/{schoolId} {
+      allow create: if signedIn()
+        && userRole(request.auth.uid) == 'مدير'
+        && request.resource.data.ownerUid == request.auth.uid
+        && schoolId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['ownerUid', 'name', 'inviteCode', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 1
+        && request.resource.data.inviteCode is string
+        && request.resource.data.createdAt == request.time;
+      allow read: if signedIn() && (
+        resource.data.ownerUid == request.auth.uid
+        || exists(/databases/$(database)/documents/schools/$(schoolId)/joinRequests/$(request.auth.uid))
+        || exists(/databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid))
+      );
+      allow update, delete: if false;
+
+      match /joinRequests/{teacherUid} {
+        allow create: if signedIn()
+          && request.auth.uid == teacherUid
+          && userRole(request.auth.uid) == 'أستاذ'
+          && request.resource.data.teacherUid == request.auth.uid
+          && request.resource.data.status == 'قيد الانتظار'
+          && request.resource.data.inviteCode is string
+          && get(/databases/$(database)/documents/inviteCodes/$(request.resource.data.inviteCode)).data.schoolId == schoolId
+          && request.resource.data.createdAt == request.time;
+        allow read: if signedIn() && (request.auth.uid == teacherUid || ownsSchool(schoolId));
+        allow update: if ownsSchool(schoolId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt'])
+          && request.resource.data.status in ['مقبول', 'مرفوض']
+          && request.resource.data.reviewedAt == request.time;
+        allow delete: if false;
+      }
+
+      match /members/{memberUid} {
+        allow create: if ownsSchool(schoolId)
+          && request.resource.data.uid == memberUid
+          && request.resource.data.role == 'أستاذ'
+          && request.resource.data.status == 'active'
+          && exists(/databases/$(database)/documents/schools/$(schoolId)/joinRequests/$(memberUid))
+          && get(/databases/$(database)/documents/schools/$(schoolId)/joinRequests/$(memberUid)).data.status == 'قيد الانتظار';
+        allow read: if signedIn() && (request.auth.uid == memberUid || ownsSchool(schoolId));
+        allow update, delete: if false;
+      }
+
+      match /classes/{classId} {
+        allow create: if ownsSchool(schoolId)
+          && request.resource.data.keys().hasOnly(['name', 'level', 'createdBy', 'createdAt', 'assignedTeacherUids'])
+          && request.resource.data.assignedTeacherUids is list
+          && request.resource.data.assignedTeacherUids.size() == 0
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.level in ['قسم تحضيري', 'السنة الأولى', 'السنة الثانية', 'السنة الثالثة', 'السنة الرابعة', 'السنة الخامسة']
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow read: if ownsSchool(schoolId) || (
+          signedIn()
+          && exists(/databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid))
+          && get(/databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid)).data.status == 'active'
+          && request.auth.uid in resource.data.assignedTeacherUids
+        );
+        allow update: if ownsSchool(schoolId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedTeacherUids'])
+          && request.resource.data.assignedTeacherUids is list;
+        allow delete: if ownsSchool(schoolId);
+      }
+    }
+
+    match /inviteCodes/{code} {
+      allow create: if signedIn()
+        && userRole(request.auth.uid) == 'مدير'
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.schoolId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/schools/$(request.auth.uid)).data.ownerUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow read: if signedIn();
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
