@@ -51,3 +51,39 @@ https://github.com/Arindam200/awesome-ai-apps
 - Reduce oversized buttons and make the attendance interaction clear and compact.
 - Verify that absence records appear correctly in both the teacher and director views, with correct permissions.
 - The independent test lab previously reported 4/5 tests passing; the remaining failure was traced to an incorrect test identifier. A corrected rerun was not yet confirmed. Re-run and verify before promoting any related rule or UI change.
+
+
+## External AI Engineering curriculum: AI Engineering from Scratch
+
+Reference repository: https://github.com/rohitg00/ai-engineering-from-scratch
+Reviewed: 2026-11-30
+License stated by upstream: MIT
+Upstream README snapshot: 542 lessons across 20 phases, covering Python, TypeScript, Rust, Julia, and Go. Verify the current upstream README and individual lesson/dependency licenses again before adopting anything.
+
+### Relevant learning and implementation areas
+- Retrieval Evaluation Lab: ranking metrics, per-query regression checks, and evidence-quality evaluation. Useful when improving retrieval or document search; metrics alone do not prove factual correctness.
+- Agent Trace Debugger: parsing agent traces, validating parent/child spans, measuring timing and token usage, and producing inspectable reports.
+- Tool Call Firewall: role/path checks and single-use approval receipts for sensitive tool operations. Treat it as a learning example, not a complete production security boundary.
+- Curriculum phases on APIs, data management, debugging, RAG, agents, evaluation, and deployment can guide implementation and review.
+
+### Project mapping
+#### Madrassati-DZ
+Use the curriculum as an engineering reference for:
+- role-based authorization and least-privilege tool/database access;
+- traceable workflows and debugging of multi-step operations;
+- regression tests for attendance, permissions, and teacher/director views;
+- safe approval gates for any consequential administrative action.
+
+Keep the teacher as the actor who records absences; present remains the default, with late arrival represented distinctly. Do not replace the existing Firebase architecture merely to follow a lesson.
+
+#### NOQTATI-Android
+Use relevant lessons as references for:
+- evaluating OCR/extraction results against the real class roster;
+- retrieval and evidence evaluation if document search is introduced;
+- traceable AI processing and clear review of uncertain results;
+- validating score ranges and requiring teacher confirmation before saving.
+
+Do not send real student records to external demos or services without an explicit privacy and security review.
+
+### Adoption rule
+This is primarily a curriculum and implementation-pattern reference, not a ready-made Android application or dependency bundle. Prefer learning from a narrowly relevant lesson, reproducing its behavior with synthetic data, and writing project-specific tests before adapting any code. Review dependency licenses, API costs, secrets handling, data privacy, and platform compatibility separately.
