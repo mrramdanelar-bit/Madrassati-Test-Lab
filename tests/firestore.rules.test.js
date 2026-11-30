@@ -252,3 +252,16 @@ test("unassigned teacher cannot read or write attendance", async () => {
     }
   ));
 });
+
+test("assigned teacher can clear an attendance exception to restore default present", async () => {
+  const db = testEnv.authenticatedContext("teacher-2", {
+    email: "teacher2@example.test"
+  }).firestore();
+  await assertSucceeds(updateDoc(
+    doc(db, "schools/school-1/classes/class-assigned/attendance/2026-11-30/records/pupil-1"),
+    { status: "متأخر", markedBy: "teacher-2", updatedAt: serverTimestamp() }
+  ));
+  const record = doc(db, "schools/school-1/classes/class-assigned/attendance/2026-11-30/records/pupil-1");
+  const { deleteDoc } = require("firebase/firestore");
+  await assertSucceeds(deleteDoc(record));
+});
