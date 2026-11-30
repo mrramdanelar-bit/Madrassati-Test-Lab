@@ -55,8 +55,15 @@ before(async () => {
       createdBy: "manager-1", assignedTeacherUids: ["teacher-2"]
     });
     await setDoc(doc(db, "schools/school-1/classes/class-private"), {
-      name: "قسم غير مسند", level: "السنة الأولى",
-      createdBy: "manager-1", assignedTeacherUids: []
+      name: "قسم غير مسند", level: "السنة الأولى", createdBy: "manager-1", assignedTeacherUids: []
+    });
+    await setDoc(doc(db, "schools/school-1/classes/class-assigned/pupils/pupil-1"), {
+      name: "تلميذ تجريبي", createdBy: "manager-1",
+      createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(db, "schools/school-1/classes/class-assigned/attendance/2026-11-30/records/pupil-1"), {
+      pupilId: "pupil-1", pupilName: "تلميذ تجريبي", status: "غائب",
+      markedBy: "teacher-2", updatedAt: new Date()
     });
   });
 });
@@ -147,9 +154,9 @@ test("an assigned active teacher can create a pupil in their class", async () =>
   }).firestore();
 
   await assertSucceeds(setDoc(
-    doc(db, "schools/school-1/classes/class-assigned/pupils/pupil-1"),
+    doc(db, "schools/school-1/classes/class-assigned/pupils/pupil-2"),
     {
-      name: "تلميذ تجريبي",
+      name: "تلميذ تجريبي ثان",
       createdBy: "teacher-2",
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
@@ -174,4 +181,87 @@ test("a teacher cannot read or create pupils in a class not assigned to them", a
       updatedAt: serverTimestamp()
     }
   ));
+});
+
+test("assigned teacher can record an absence", async () => {
+  const db = testEnv.authenticatedContext("teacher-2", {
+    email: "teacher2@example.test"
+  }).firestore();
+  await assertSucceeds(setDoc(
+    doc(db, "schools/school-1/classes/class-assigned/attendance/2026-11-30/records/pupil-1"),
+    {
+      pupilId: "pupil-1", pupilName: "تلميذ تجريبي", status: "غائب",
+      markedBy: "teacher-2", updatedAt: serverTimestamp()
+    }
+  ));
+});
+
+test("assigned teacher can record a late arrival", async () => {
+  const db = testEnv.authenticatedContext("teacher-2", {
+    email: "teacher2@example.test"
+  }).firestore();
+  await assertSucceeds(setDoc(
+    doc(db, "schools/school-1/classes/class-assigned/attendance/2026-11-30/records/pupil-1"),
+    {
+      pupilId: "pupil-1", pupilName: "تلميذ تجريبي", status: "متأخر",
+      markedBy: "teacher-2", updatedAt: serverTimestamp()
+    }
+  ));
+});
+
+test("assigned teacher cannot explicitly save present; present is the default", async () => {
+  const db = testEnv.authenticatedContext("teacher-2", {
+    email: "teacher2@example.test"
+  }).firestore();
+  await assertFails(setDoc(
+    doc(db, "schools/school-1/classes/class-assigned/attendance/2026-11-30/records/pupil-1"),
+    {
+      pupilId: "pupil-1", pupilName: "تلميذ تجريبي", status: "حاضر",
+      markedBy: "teacher-2", updatedAt: serverTimestamp()
+    }
+  ));
+});
+
+test("school manager can read attendance but cannot create or change it", async () => {
+  const db = testEnv.authenticatedContext("manager-1", {
+    email: "manager@example.test"
+  }).firestore();
+  const record = doc(db, "schools/school-1/classes/class-assigned/attendance/2026-11-30/records/pupil-1");
+  await assertSucceeds(getDoc(record));
+  await assertFails(setDoc(
+    doc(db, "schools/school-1/classes/class-assigned/attendance/2026-11-30/records/pupil-2"),
+    {
+      pupilId: "pupil-2", pupilName: "تلميذ آخر", status: "غائب",
+      markedBy: "manager-1", updatedAt: serverTimestamp()
+    }
+  ));
+  await assertFails(updateDoc(record, { status: "حاضر", markedBy: "manager-1", updatedAt: serverTimestamp() }));
+});
+
+test("unassigned teacher cannot read or write attendance", async () => {
+  const db = testEnv.authenticatedContext("teacher-3", {
+    email: "teacher3@example.test"
+  }).firestore();
+  const record = doc(db, "schools/school-1/classes/class-assigned/attendance/2026-11-30/records/pupil-1");
+  await assertFails(getDoc(record));
+  await assertFails(setDoc(
+    doc(db, "schools/school-1/classes/class-assigned/attendance/2026-11-30/records/pupil-2"),
+    {
+      pupilId: "pupil-2", pupilName: "تلميذ آخر", status: "غائب",
+      markedBy: "teacher-3", updatedAt: serverTimestamp()
+    }
+  ));
+});
+
+test("assigned teacher can clear an attendance exception to restore default present", async () => {
+  const db = testEnv.authenticatedContext("teacher-2", {
+    email: "teacher2@example.test"
+  }).firestore();
+  await assertSucceeds(updateDoc(
+    doc(db, "schools/school-1/classes/class-assigned/attendance/2026-11-30/records/pupil-1"),
+    { status: "متأخر", markedBy: "teacher-2", updatedAt: serverTimestamp() }
+  ));
+  const record = doc(db, "schools/school-1/classes/class-assigned/attendance/2026-11-30/records/pupil-1");
+  const { deleteDoc } = require("firebase/firestore");
+  await assertSucceeds(deleteDoc(record));
 });

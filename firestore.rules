@@ -67,14 +67,12 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time;
         allow read: if signedIn() && (request.auth.uid == teacherUid || ownsSchool(schoolId));
         allow update: if (
-          // Only the school owner can accept or reject a pending request.
           ownsSchool(schoolId)
           && resource.data.status == 'قيد الانتظار'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt'])
           && request.resource.data.status in ['مقبول', 'مرفوض']
           && request.resource.data.reviewedAt == request.time
         ) || (
-          // A teacher can resubmit only their own previously rejected request.
           signedIn()
           && request.auth.uid == teacherUid
           && userRole(request.auth.uid) == 'أستاذ'
@@ -149,6 +147,44 @@ service cloud.firestore {
             && request.resource.data.name.size() >= 3
             && request.resource.data.updatedAt == request.time;
           allow delete: if canManageClassPupils();
+        }
+
+        // Teachers may record only absences or late arrivals. Managers may read,
+        // but cannot create or alter attendance records.
+        match /attendance/{dateId}/records/{pupilId} {
+          function canReadAttendance() {
+            return signedIn() && (
+              ownsSchool(schoolId) ||
+              (
+                exists(/databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid))
+                && get(/databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid)).data.status == 'active'
+                && request.auth.uid in get(/databases/$(database)/documents/schools/$(schoolId)/classes/$(classId)).data.assignedTeacherUids
+              )
+            );
+          }
+          function isAssignedTeacher() {
+            return signedIn()
+              && userRole(request.auth.uid) == 'أستاذ'
+              && exists(/databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid))
+              && get(/databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid)).data.status == 'active'
+              && request.auth.uid in get(/databases/$(database)/documents/schools/$(schoolId)/classes/$(classId)).data.assignedTeacherUids;
+          }
+          allow read: if canReadAttendance();
+          allow create: if isAssignedTeacher()
+            && request.resource.data.keys().hasOnly(['pupilId', 'pupilName', 'status', 'markedBy', 'updatedAt'])
+            && request.resource.data.keys().hasAll(['pupilId', 'pupilName', 'status', 'markedBy', 'updatedAt'])
+            && request.resource.data.pupilId == pupilId
+            && exists(/databases/$(database)/documents/schools/$(schoolId)/classes/$(classId)/pupils/$(pupilId))
+            && request.resource.data.pupilName is string
+            && request.resource.data.status in ['غائب', 'متأخر']
+            && request.resource.data.markedBy == request.auth.uid
+            && request.resource.data.updatedAt == request.time;
+          allow update: if isAssignedTeacher()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'markedBy', 'updatedAt'])
+            && request.resource.data.status in ['غائب', 'متأخر']
+            && request.resource.data.markedBy == request.auth.uid
+            && request.resource.data.updatedAt == request.time;
+          allow delete: if isAssignedTeacher();
         }
       }
     }
